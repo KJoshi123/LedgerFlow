@@ -42,7 +42,7 @@ enum class AppTab(val route: String, val label: String, val icon: ImageVector) {
     Dashboard("dashboard", "Overview", Icons.Default.Dashboard),
     Spending("spending", "Spending", Icons.Default.AccountBalanceWallet),
     Tasks("tasks", "Tasks", Icons.Default.CheckCircle),
-    Settings("settings", "Import", Icons.Default.Settings)
+    Settings("settings", "AI & Import", Icons.Default.Settings)
 }
 
 class MainActivity : ComponentActivity() {
@@ -83,8 +83,13 @@ private fun LedgerFlowRoot(vm: MainViewModel) {
 
     val transactions by vm.transactions.collectAsState()
     val tasks by vm.tasks.collectAsState()
+    val learnedRules by vm.learnedRules.collectAsState()
     val statusMessage by vm.statusMessage.collectAsState()
     val isImporting by vm.isImporting.collectAsState()
+    val isCategorizing by vm.isCategorizing.collectAsState()
+    val lookupResult by vm.lookupResult.collectAsState()
+    val geminiApiKey by vm.geminiApiKey.collectAsState()
+    val autoWebLookup by vm.autoWebLookup.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(statusMessage) {
@@ -133,10 +138,17 @@ private fun LedgerFlowRoot(vm: MainViewModel) {
                 SpendingScreen(
                     transactions = transactions,
                     isImporting = isImporting,
+                    isCategorizing = isCategorizing,
+                    lookupResult = lookupResult,
+                    extractUpiId = vm::extractUpiId,
                     onAddManual = vm::addManualTransaction,
                     onDelete = vm::deleteTransaction,
                     onImportStatement = vm::importStatementUri,
-                    onPasteText = { vm.importPastedText(it, CaptureSource.SHARE) }
+                    onPasteText = { vm.importPastedText(it, CaptureSource.SHARE) },
+                    onSmartCategorizeAll = vm::smartCategorizeAllUncategorized,
+                    onLookupMerchantOnline = vm::lookupMerchantOnline,
+                    onSetCategoryAndLearn = { tx, cat -> vm.setTransactionCategoryAndLearn(tx, cat) },
+                    onClearLookup = vm::clearLookupResult
                 )
             }
             composable(AppTab.Tasks.route) {
@@ -150,7 +162,13 @@ private fun LedgerFlowRoot(vm: MainViewModel) {
             composable(AppTab.Settings.route) {
                 SettingsScreen(
                     isImporting = isImporting,
-                    onImportStatement = vm::importStatementUri
+                    geminiApiKey = geminiApiKey,
+                    autoWebLookup = autoWebLookup,
+                    learnedRules = learnedRules,
+                    onImportStatement = vm::importStatementUri,
+                    onSaveGeminiKey = vm::saveGeminiApiKey,
+                    onToggleAutoWebLookup = vm::setAutoWebLookup,
+                    onDeleteRule = vm::deleteLearnedRule
                 )
             }
         }

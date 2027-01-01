@@ -110,19 +110,89 @@ object TransactionParser {
         }
     }
 
+    val ALL_CATEGORIES = listOf(
+        "Food",
+        "Groceries",
+        "Travel",
+        "Shopping",
+        "Bills",
+        "Entertainment",
+        "Health",
+        "Finance",
+        "Education",
+        "Rent",
+        "Personal",
+        "Salary",
+        "Income",
+        "Other"
+    )
+
     fun inferCategory(merchant: String, fullLowerText: String, type: TransactionType): String {
-        if (type == TransactionType.CREDIT) {
-            return if (fullLowerText.contains("salary")) "Salary" else "Income"
-        }
         val combined = "${merchant.lowercase(Locale.getDefault())} $fullLowerText"
+        if (type == TransactionType.CREDIT) {
+            return when {
+                combined.containsAny("salary", "payroll", "stipend") -> "Salary"
+                combined.containsAny("refund", "reversal", "cashback") -> "Income"
+                else -> "Income"
+            }
+        }
         return when {
-            combined.containsAny("swiggy", "zomato", "dominos", "pizza", "cafe", "coffee", "starbucks", "restaurant", "food", "burger") -> "Food"
-            combined.containsAny("blinkit", "zepto", "instamart", "bigbasket", "dmart", "grocery", "supermarket", "fresh") -> "Groceries"
-            combined.containsAny("uber", "ola", "rapido", "metro", "irctc", "petrol", "fuel", "shell", "indigo", "flight", "train") -> "Travel"
-            combined.containsAny("amazon", "flipkart", "myntra", "ajio", "meesho", "nykaa", "apple", "store") -> "Shopping"
-            combined.containsAny("electricity", "bescom", "airtel", "jio", "vodafone", "broadband", "recharge", "bill", "gas", "water", "rent") -> "Bills"
-            combined.containsAny("netflix", "spotify", "hotstar", "prime", "bookmyshow", "cinema", "movie", "game") -> "Entertainment"
-            combined.containsAny("apollo", "pharmacy", "medplus", "hospital", "clinic", "health", "doctor") -> "Health"
+            combined.containsAny(
+                "swiggy", "zomato", "dominos", "pizza", "cafe", "coffee", "starbucks", "restaurant",
+                "food", "burger", "kfc", "mcdonald", "subway", "biryani", "chai", "tea", "bakery",
+                "sweet", "sweets", "juice", "dhaba", "hotel", "mess", "tiffin", "canteen", "eat",
+                "dine", "dining", "snacks", "kitchen", "eatsure", "behrouz", "haldiram"
+            ) -> "Food"
+            combined.containsAny(
+                "blinkit", "zepto", "instamart", "bigbasket", "dmart", "grocery", "groceries",
+                "supermarket", "fresh", "kirana", "sabzi", "vegetable", "fruit", "milk", "dairy",
+                "amul", "mother dairy", "reliance smart", "jiomart", "more retail", "spencer", "mart",
+                "provisions", "general store", "meat", "fish", "chicken", "egg"
+            ) -> "Groceries"
+            combined.containsAny(
+                "uber", "ola", "rapido", "metro", "irctc", "petrol", "diesel", "fuel", "shell",
+                "indigo", "flight", "train", "bus", "redbus", "makemytrip", "goibibo", "yatra",
+                "cleartrip", "auto", "cab", "taxi", "toll", "fastag", "parking", "hpcl", "bpcl",
+                "iocl", "indian oil", "bharat petroleum", "hindustan petroleum", "namma yatri", "blusmart"
+            ) -> "Travel"
+            combined.containsAny(
+                "amazon", "flipkart", "myntra", "ajio", "meesho", "nykaa", "apple", "store",
+                "decathlon", "lenskart", "croma", "vijay sales", "reliance digital", "ikea", "zara",
+                "h&m", "uniqlo", "westside", "pantaloons", "shoppers", "lifestyle", "mall", "bazaar",
+                "fashion", "cloth", "shoe", "electronics", "mobile", "gift"
+            ) -> "Shopping"
+            combined.containsAny(
+                "electricity", "bescom", "tata power", "adani", "msedcl", "airtel", "jio", "vodafone",
+                "vi ", "bsnl", "broadband", "act fibernet", "wifi", "recharge", "postpaid", "prepaid",
+                "dth", "tata play", "bill", "gas", "indane", "hp gas", "bharat gas", "water",
+                "maintenance", "society", "urban company", "laundry", "cylinder"
+            ) -> "Bills"
+            combined.containsAny(
+                "rent", "pg ", "hostel", "landlord", "nobroker", "flat", "deposit", "brokerage"
+            ) -> "Rent"
+            combined.containsAny(
+                "netflix", "spotify", "hotstar", "disney", "prime", "youtube", "sony liv", "zee5",
+                "bookmyshow", "pvr", "inox", "cinema", "movie", "game", "gaming", "playstation",
+                "steam", "pubg", "concert", "event", "club", "bar", "pub"
+            ) -> "Entertainment"
+            combined.containsAny(
+                "apollo", "pharmacy", "medplus", "1mg", "pharmeasy", "netmeds", "hospital", "clinic",
+                "health", "doctor", "dental", "diagnostic", "pathology", "lab", "medicine", "medical",
+                "chemist", "gym", "cult", "fitness", "yoga", "insurance", "lic"
+            ) -> "Health"
+            combined.containsAny(
+                "emi", "loan", "sip", "mutual fund", "zerodha", "groww", "upstox", "angel one",
+                "indmoney", "kuvera", "coin", "cred", "credit card", "investment", "stock", "nps",
+                "ppf", "fd ", "tax", "itr", "bank fee", "interest"
+            ) -> "Finance"
+            combined.containsAny(
+                "school", "college", "tuition", "fees", "university", "course", "udemy", "coursera",
+                "byju", "unacademy", "book", "stationery", "exam", "coaching", "library"
+            ) -> "Education"
+            combined.containsAny(
+                "salon", "barber", "haircut", "spa", "grooming", "parlour", "parlor", "beauty",
+                "donation", "charity", "temple", "gift"
+            ) -> "Personal"
             else -> "Other"
         }
     }

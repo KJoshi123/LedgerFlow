@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Zero SMS, Notification Listener, or Storage permissions for smooth Play Protect installation -->
+    <!-- Normal INTERNET permission for web merchant/UPI lookup & optional Gemini AI categorization.
+         No SMS, Notification Listener, or Storage permissions. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:name=".LedgerFlowApp"

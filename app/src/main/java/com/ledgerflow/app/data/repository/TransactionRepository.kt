@@ -10,11 +10,19 @@ class TransactionRepository(private val dao: TransactionDao) {
     fun observeSince(sinceMillis: Long): Flow<List<TransactionEntity>> =
         dao.observeSince(sinceMillis)
 
+    suspend fun getUncategorized(): List<TransactionEntity> = dao.getUncategorized()
+
     suspend fun insertIfNew(transaction: TransactionEntity): Boolean =
         dao.insertIgnoreDuplicate(transaction) != -1L
 
     suspend fun insertAllIfNew(transactions: List<TransactionEntity>): Int =
         dao.insertAllIgnoreDuplicates(transactions).count { it != -1L }
+
+    suspend fun updateCategoryById(id: Long, category: String) =
+        dao.updateCategoryById(id, category)
+
+    suspend fun updateCategoryForMatchingMerchant(merchant: String, category: String) =
+        dao.updateCategoryForMatchingMerchant(merchant, category)
 
     suspend fun delete(transaction: TransactionEntity) = dao.delete(transaction)
 }

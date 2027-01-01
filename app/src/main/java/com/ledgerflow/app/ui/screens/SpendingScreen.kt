@@ -4,8 +4,11 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,13 +17,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -44,6 +52,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.ledgerflow.app.ai.SmartCategoryResult
+import com.ledgerflow.app.capture.TransactionParser
 import com.ledgerflow.app.data.local.entity.TransactionEntity
 import com.ledgerflow.app.data.local.entity.TransactionType
 import java.text.NumberFormat
@@ -55,10 +65,17 @@ import java.util.Locale
 fun SpendingScreen(
     transactions: List<TransactionEntity>,
     isImporting: Boolean,
+    isCategorizing: Boolean,
+    lookupResult: SmartCategoryResult?,
+    extractUpiId: (TransactionEntity) -> String?,
     onAddManual: (Double, TransactionType, String, String) -> Unit,
     onDelete: (TransactionEntity) -> Unit,
     onImportStatement: (Context, Uri) -> Unit,
-    onPasteText: (String) -> Unit
+    onPasteText: (String) -> Unit,
+    onSmartCategorizeAll: () -> Unit,
+    onLookupMerchantOnline: (TransactionEntity) -> Unit,
+    onSetCategoryAndLearn: (TransactionEntity, String) -> Unit,
+    onClearLookup: () -> Unit
 ) {
     val context = LocalContext.current
     val currency = remember { NumberFormat.getCurrencyInstance(Locale("en", "IN")) }
@@ -68,6 +85,7 @@ fun SpendingScreen(
     var search by remember { mutableStateOf("") }
     var showAddDialog by remember { mutableStateOf(false) }
     var showPasteDialog by remember { mutableStateOf(false) }
+    var selectedTx by remember { mutableStateOf<TransactionEntity?>(null) }
 
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -76,6 +94,8 @@ fun SpendingScreen(
             onImportStatement(context, uri)
         }
     }
+
+    val uncategorizedCount = transactions.count { it.category == "Other" || it.category.isBlank() }
 
     val filtered = transactions.filter { tx ->
         (filterType == null || tx.type == filterType) &&
@@ -123,7 +143,19 @@ fun SpendingScreen(
                 }
             }
 
-            if (isImporting) {
+            if (uncategorizedCount > 0) {
+                Spacer(Modifier.height(6.dp))
+                Button(
+                    onClick = onSmartCategorizeAll,
+                    enabled = !isCategorizing,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null)
+                    Text("  AI & Web Categorize ($uncategorizedCount uncategorized)")
+                }
+            }
+
+            if (isImporting || isCategorizing) {
                 Spacer(Modifier.height(6.dp))
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
@@ -158,7 +190,16 @@ fun SpendingScreen(
                 )
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
+
+            if (filtered.isNotEmpty()) {
+                Text(
+                    "Tip: Tap any payment to change its category, search the web for who owns it, and teach LedgerFlow.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(6.dp))
+            }
 
             if (filtered.isEmpty()) {
                 Text(
@@ -169,7 +210,14 @@ fun SpendingScreen(
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(filtered, key = { it.id }) { tx ->
-                        Card(modifier = Modifier.fillMaxWidth()) {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onClearLookup()
+                                    selectedTx = tx
+                                }
+                        ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -181,7 +229,7 @@ fun SpendingScreen(
                                     Text(
                                         "${tx.category} • ${tx.source.name} • ${dateFmt.format(Date(tx.timestamp))}",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = if (tx.category == "Other") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 Text(
@@ -219,6 +267,110 @@ fun SpendingScreen(
             }
         )
     }
+
+    selectedTx?.let { tx ->
+        CategoryLearnDialog(
+            tx = tx,
+            upiId = extractUpiId(tx),
+            isCategorizing = isCategorizing,
+            lookupResult = lookupResult,
+            onDismiss = {
+                onClearLookup()
+                selectedTx = null
+            },
+            onLookupOnline = { onLookupMerchantOnline(tx) },
+            onPickCategory = { cat ->
+                onSetCategoryAndLearn(tx, cat)
+                onClearLookup()
+                selectedTx = null
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CategoryLearnDialog(
+    tx: TransactionEntity,
+    upiId: String?,
+    isCategorizing: Boolean,
+    lookupResult: SmartCategoryResult?,
+    onDismiss: () -> Unit,
+    onLookupOnline: () -> Unit,
+    onPickCategory: (String) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Smart Categorize") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(tx.merchant, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                if (!upiId.isNullOrBlank()) {
+                    Text("UPI ID: $upiId", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+                if (tx.rawMessage.isNotBlank()) {
+                    Text(
+                        tx.rawMessage.take(180),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Button(
+                    onClick = onLookupOnline,
+                    enabled = !isCategorizing,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.TravelExplore, contentDescription = null)
+                    Text("  Search Web & AI Who Owns This")
+                }
+
+                if (isCategorizing) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+
+                lookupResult?.let { res ->
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(
+                                "${res.source} → ${res.category}",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            if (res.evidence.isNotBlank()) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(res.evidence, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Or pick a category (LedgerFlow will remember it for matching past & future payments):",
+                    style = MaterialTheme.typography.labelMedium
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    TransactionParser.ALL_CATEGORIES.forEach { cat ->
+                        FilterChip(
+                            selected = tx.category.equals(cat, ignoreCase = true) || lookupResult?.category == cat,
+                            onClick = { onPickCategory(cat) },
+                            label = { Text(cat) }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        }
+    )
 }
 
 @Composable
@@ -265,7 +417,7 @@ private fun AddTransactionDialog(
 ) {
     var amountText by remember { mutableStateOf("") }
     var merchant by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("Food") }
+    var category by remember { mutableStateOf("Other") }
     var type by remember { mutableStateOf(TransactionType.DEBIT) }
 
     AlertDialog(
@@ -295,13 +447,13 @@ private fun AddTransactionDialog(
                 OutlinedTextField(
                     value = merchant,
                     onValueChange = { merchant = it },
-                    label = { Text("Merchant / Note") },
+                    label = { Text("Merchant / Comment / UPI ID") },
                     singleLine = true
                 )
                 OutlinedTextField(
                     value = category,
                     onValueChange = { category = it },
-                    label = { Text("Category") },
+                    label = { Text("Category (leave Other for auto)") },
                     singleLine = true
                 )
             }
