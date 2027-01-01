@@ -1,9 +1,11 @@
 package com.ledgerflow.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
@@ -24,11 +26,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.ledgerflow.app.data.local.entity.CaptureSource
 import com.ledgerflow.app.ui.MainViewModel
 import com.ledgerflow.app.ui.screens.DashboardScreen
 import com.ledgerflow.app.ui.screens.SettingsScreen
@@ -40,23 +42,41 @@ enum class AppTab(val route: String, val label: String, val icon: ImageVector) {
     Dashboard("dashboard", "Overview", Icons.Default.Dashboard),
     Spending("spending", "Spending", Icons.Default.AccountBalanceWallet),
     Tasks("tasks", "Tasks", Icons.Default.CheckCircle),
-    Settings("settings", "Setup", Icons.Default.Settings)
+    Settings("settings", "Import", Icons.Default.Settings)
 }
 
 class MainActivity : ComponentActivity() {
+    private val vm: MainViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        handleShareIntent(intent)
         setContent {
             LedgerFlowTheme {
-                LedgerFlowRoot()
+                LedgerFlowRoot(vm)
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShareIntent(intent)
+    }
+
+    private fun handleShareIntent(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
+            if (!sharedText.isNullOrBlank()) {
+                vm.importPastedText(sharedText, CaptureSource.SHARE)
             }
         }
     }
 }
 
 @Composable
-private fun LedgerFlowRoot(vm: MainViewModel = viewModel()) {
+private fun LedgerFlowRoot(vm: MainViewModel) {
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route ?: AppTab.Dashboard.route
@@ -64,6 +84,7 @@ private fun LedgerFlowRoot(vm: MainViewModel = viewModel()) {
     val transactions by vm.transactions.collectAsState()
     val tasks by vm.tasks.collectAsState()
     val statusMessage by vm.statusMessage.collectAsState()
+    val isImporting by vm.isImporting.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(statusMessage) {
@@ -111,8 +132,11 @@ private fun LedgerFlowRoot(vm: MainViewModel = viewModel()) {
             composable(AppTab.Spending.route) {
                 SpendingScreen(
                     transactions = transactions,
+                    isImporting = isImporting,
                     onAddManual = vm::addManualTransaction,
-                    onDelete = vm::deleteTransaction
+                    onDelete = vm::deleteTransaction,
+                    onImportStatement = vm::importStatementUri,
+                    onPasteText = { vm.importPastedText(it, CaptureSource.SHARE) }
                 )
             }
             composable(AppTab.Tasks.route) {
@@ -125,7 +149,8 @@ private fun LedgerFlowRoot(vm: MainViewModel = viewModel()) {
             }
             composable(AppTab.Settings.route) {
                 SettingsScreen(
-                    isNotificationAccessEnabled = vm::isNotificationListenerEnabled
+                    isImporting = isImporting,
+                    onImportStatement = vm::importStatementUri
                 )
             }
         }

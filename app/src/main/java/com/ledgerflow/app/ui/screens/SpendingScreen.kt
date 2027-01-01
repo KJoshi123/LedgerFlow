@@ -1,5 +1,9 @@
 package com.ledgerflow.app.ui.screens
 
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,14 +17,18 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -32,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -45,15 +54,28 @@ import java.util.Locale
 @Composable
 fun SpendingScreen(
     transactions: List<TransactionEntity>,
+    isImporting: Boolean,
     onAddManual: (Double, TransactionType, String, String) -> Unit,
-    onDelete: (TransactionEntity) -> Unit
+    onDelete: (TransactionEntity) -> Unit,
+    onImportStatement: (Context, Uri) -> Unit,
+    onPasteText: (String) -> Unit
 ) {
+    val context = LocalContext.current
     val currency = remember { NumberFormat.getCurrencyInstance(Locale("en", "IN")) }
     val dateFmt = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()) }
 
     var filterType by remember { mutableStateOf<TransactionType?>(null) }
     var search by remember { mutableStateOf("") }
     var showAddDialog by remember { mutableStateOf(false) }
+    var showPasteDialog by remember { mutableStateOf(false) }
+
+    val filePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            onImportStatement(context, uri)
+        }
+    }
 
     val filtered = transactions.filter { tx ->
         (filterType == null || tx.type == filterType) &&
@@ -74,6 +96,38 @@ fun SpendingScreen(
                 .padding(16.dp)
         ) {
             Text("Spending", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        filePicker.launch(
+                            arrayOf("application/pdf", "text/csv", "text/comma-separated-values", "text/plain", "*/*")
+                        )
+                    },
+                    modifier = Modifier.weight(1f),
+                    enabled = !isImporting
+                ) {
+                    Icon(Icons.Default.UploadFile, contentDescription = null)
+                    Text("  Import PDF/CSV")
+                }
+                OutlinedButton(
+                    onClick = { showPasteDialog = true },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.ContentPaste, contentDescription = null)
+                    Text("  Paste Text")
+                }
+            }
+
+            if (isImporting) {
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+
             Spacer(Modifier.height(8.dp))
 
             OutlinedTextField(
@@ -108,7 +162,7 @@ fun SpendingScreen(
 
             if (filtered.isEmpty()) {
                 Text(
-                    "No transactions yet. Enable Notification Access in Setup or tap + to add manually.",
+                    "No transactions yet. Tap Import PDF/CSV for your PhonePe/bank statement, Paste Text, or Share a payment SMS to LedgerFlow.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 24.dp)
                 )
@@ -155,6 +209,53 @@ fun SpendingScreen(
             }
         )
     }
+
+    if (showPasteDialog) {
+        PasteTransactionDialog(
+            onDismiss = { showPasteDialog = false },
+            onParse = { text ->
+                onPasteText(text)
+                showPasteDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun PasteTransactionDialog(
+    onDismiss: () -> Unit,
+    onParse: (String) -> Unit
+) {
+    var rawText by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Paste Payment Text") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Paste one or more PhonePe, GPay, Paytm, or bank SMS lines. LedgerFlow extracts amount, merchant, and category automatically.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = rawText,
+                    onValueChange = { rawText = it },
+                    label = { Text("Paste SMS or receipt text") },
+                    minLines = 4,
+                    maxLines = 8,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (rawText.isNotBlank()) onParse(rawText)
+            }) { Text("Auto-Parse") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
 }
 
 @Composable

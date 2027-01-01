@@ -1,8 +1,9 @@
 package com.ledgerflow.app.ui.screens
 
 import android.content.Context
-import android.content.Intent
-import android.provider.Settings
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -12,13 +13,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -26,10 +24,17 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun SettingsScreen(
-    isNotificationAccessEnabled: (Context) -> Boolean
+    isImporting: Boolean,
+    onImportStatement: (Context, Uri) -> Unit
 ) {
     val context = LocalContext.current
-    var notifEnabled by remember { mutableStateOf(isNotificationAccessEnabled(context)) }
+    val filePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            onImportStatement(context, uri)
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -37,39 +42,53 @@ fun SettingsScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Setup & Privacy", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("Import & Privacy", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
 
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("Notification Listener", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("1. Import PhonePe / Bank Statement", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Automatically captures expenses from GPay, PhonePe, Paytm, CRED, BHIM, bank apps, and SMS notifications — without requesting invasive SMS permissions.",
+                    "In PhonePe, open History → Download Statement (PDF or CSV). Tap below to pick that file — LedgerFlow extracts, categorizes, and deduplicates every entry on your phone.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = if (notifEnabled) "Status: Enabled" else "Status: Not enabled",
-                    color = if (notifEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.labelLarge
-                )
-                Spacer(Modifier.height(8.dp))
-                Button(onClick = {
-                    context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                    notifEnabled = isNotificationAccessEnabled(context)
-                }) {
-                    Text("Open Notification Access")
+                Spacer(Modifier.height(10.dp))
+                if (isImporting) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(8.dp))
+                }
+                Button(
+                    onClick = {
+                        filePicker.launch(
+                            arrayOf("application/pdf", "text/csv", "text/comma-separated-values", "text/plain", "*/*")
+                        )
+                    },
+                    enabled = !isImporting
+                ) {
+                    Text("Choose PDF / CSV Statement")
                 }
             }
         }
 
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("100% Local & Private", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("2. Share Payment Text to LedgerFlow", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "All transactions and tasks are stored strictly on your device in a local Room database. No cloud sync, no ads, and no SMS inbox permissions.",
+                    "Long-press any bank SMS, receipt, or payment message, tap Share, and choose LedgerFlow. It parses and saves the transaction automatically.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text("Zero Special Permissions • 100% Local", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "LedgerFlow requests no SMS, Notification Listener, or Storage permissions. All your spending and task data stays strictly on your device.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

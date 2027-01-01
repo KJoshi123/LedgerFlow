@@ -9,7 +9,7 @@ enum class TransactionType {
 }
 
 enum class CaptureSource {
-    NOTIFICATION, SMS, MANUAL
+    NOTIFICATION, SMS, MANUAL, STATEMENT, SHARE
 }
 
 @Entity(

@@ -2,10 +2,12 @@ package com.ledgerflow.app.ui
 
 import android.app.Application
 import android.content.Context
-import android.provider.Settings
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ledgerflow.app.LedgerFlowApp
+import com.ledgerflow.app.capture.StatementImporter
+import com.ledgerflow.app.capture.StatementParser
 import com.ledgerflow.app.capture.TransactionParser
 import com.ledgerflow.app.data.local.entity.CaptureSource
 import com.ledgerflow.app.data.local.entity.TaskEntity
@@ -34,6 +36,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
+    private val _isImporting = MutableStateFlow(false)
+    val isImporting: StateFlow<Boolean> = _isImporting.asStateFlow()
+
     fun clearStatusMessage() {
         _statusMessage.value = null
     }
@@ -57,6 +62,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             txRepo.insertIfNew(entity)
             _statusMessage.value = "Transaction saved"
+        }
+    }
+
+    fun importStatementUri(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            _isImporting.value = true
+            try {
+                val count = StatementImporter.importFromUri(context, uri, txRepo)
+                _statusMessage.value = if (count > 0) {
+                    "Imported $count new transaction(s) from statement"
+                } else {
+                    "No new transactions found in that file"
+                }
+            } catch (e: Exception) {
+                _statusMessage.value = "Could not read file: ${e.message ?: "unsupported format"}"
+            } finally {
+                _isImporting.value = false
+            }
+        }
+    }
+
+    fun importPastedText(text: String, source: CaptureSource = CaptureSource.SHARE) {
+        val cleaned = text.trim()
+        if (cleaned.isEmpty()) return
+        viewModelScope.launch {
+            val parsed = StatementParser.parseText(cleaned, source = source)
+            if (parsed.isEmpty()) {
+                _statusMessage.value = "No transaction detected in the shared/pasted text"
+                return@launch
+            }
+            val added = txRepo.insertAllIfNew(parsed)
+            _statusMessage.value = if (added > 0) {
+                "Added $added new transaction(s)"
+            } else {
+                "Transaction already recorded (duplicate skipped)"
+            }
         }
     }
 
@@ -92,13 +133,5 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteTask(task: TaskEntity) {
         viewModelScope.launch { taskRepo.deleteTask(task) }
-    }
-
-    fun isNotificationListenerEnabled(context: Context): Boolean {
-        val flat = Settings.Secure.getString(
-            context.contentResolver,
-            "enabled_notification_listeners"
-        ) ?: return false
-        return flat.contains(context.packageName)
     }
 }
