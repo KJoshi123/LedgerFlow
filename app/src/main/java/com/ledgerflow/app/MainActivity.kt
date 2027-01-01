@@ -112,8 +112,7 @@ private fun LedgerFlowRoot(vm: MainViewModel = viewModel()) {
                 SpendingScreen(
                     transactions = transactions,
                     onAddManual = vm::addManualTransaction,
-                    onDelete = vm::deleteTransaction,
-                    onScanSms = vm::scanSmsInbox
+                    onDelete = vm::deleteTransaction
                 )
             }
             composable(AppTab.Tasks.route) {
@@ -126,8 +125,7 @@ private fun LedgerFlowRoot(vm: MainViewModel = viewModel()) {
             }
             composable(AppTab.Settings.route) {
                 SettingsScreen(
-                    isNotificationAccessEnabled = vm::isNotificationListenerEnabled,
-                    onScanSms = vm::scanSmsInbox
+                    isNotificationAccessEnabled = vm::isNotificationListenerEnabled
                 )
             }
         }

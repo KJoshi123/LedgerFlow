@@ -1,6 +1,5 @@
 package com.ledgerflow.app.ui.screens
 
-import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,7 +14,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
@@ -34,7 +32,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -49,10 +46,8 @@ import java.util.Locale
 fun SpendingScreen(
     transactions: List<TransactionEntity>,
     onAddManual: (Double, TransactionType, String, String) -> Unit,
-    onDelete: (TransactionEntity) -> Unit,
-    onScanSms: (Context) -> Unit
+    onDelete: (TransactionEntity) -> Unit
 ) {
-    val context = LocalContext.current
     val currency = remember { NumberFormat.getCurrencyInstance(Locale("en", "IN")) }
     val dateFmt = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()) }
 
@@ -78,17 +73,8 @@ fun SpendingScreen(
                 .padding(innerPadding)
                 .padding(16.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Spending", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                TextButton(onClick = { onScanSms(context) }) {
-                    Icon(Icons.Default.Sms, contentDescription = null)
-                    Text("  Scan SMS")
-                }
-            }
+            Text("Spending", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
 
             OutlinedTextField(
                 value = search,
@@ -122,7 +108,7 @@ fun SpendingScreen(
 
             if (filtered.isEmpty()) {
                 Text(
-                    "No transactions match. Tap + to add manually or Scan SMS.",
+                    "No transactions yet. Enable Notification Access in Setup or tap + to add manually.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 24.dp)
                 )

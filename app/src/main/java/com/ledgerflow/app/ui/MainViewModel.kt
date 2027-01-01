@@ -6,7 +6,6 @@ import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ledgerflow.app.LedgerFlowApp
-import com.ledgerflow.app.capture.SmsInboxScanner
 import com.ledgerflow.app.capture.TransactionParser
 import com.ledgerflow.app.data.local.entity.CaptureSource
 import com.ledgerflow.app.data.local.entity.TaskEntity
@@ -63,17 +62,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteTransaction(tx: TransactionEntity) {
         viewModelScope.launch { txRepo.delete(tx) }
-    }
-
-    fun scanSmsInbox(context: Context) {
-        viewModelScope.launch {
-            val count = SmsInboxScanner.scanRecentSms(context, txRepo, daysBack = 30)
-            _statusMessage.value = if (count > 0) {
-                "Imported $count new transaction(s) from SMS"
-            } else {
-                "No new SMS transactions found"
-            }
-        }
     }
 
     fun addTask(
