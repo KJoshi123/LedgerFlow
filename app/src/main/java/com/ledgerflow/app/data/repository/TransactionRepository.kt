@@ -21,6 +21,9 @@ class TransactionRepository(private val dao: TransactionDao) {
     suspend fun updateCategoryById(id: Long, category: String) =
         dao.updateCategoryById(id, category)
 
+    suspend fun updateCommentById(id: Long, comment: String) =
+        dao.updateCommentById(id, comment)
+
     suspend fun updateCategoryForMatchingMerchant(merchant: String, category: String) =
         dao.updateCategoryForMatchingMerchant(merchant, category)
 

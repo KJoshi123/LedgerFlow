@@ -4,6 +4,7 @@
     <!-- Normal INTERNET permission for web merchant/UPI lookup & optional Gemini AI categorization.
          No SMS, Notification Listener, or Storage permissions. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
         android:name=".LedgerFlowApp"

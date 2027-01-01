@@ -25,6 +25,7 @@ data class TransactionEntity(
     val source: CaptureSource,
     val accountHint: String = "",
     val rawMessage: String = "",
+    val comment: String = "",
     val timestamp: Long = System.currentTimeMillis(),
     val dedupKey: String
 )

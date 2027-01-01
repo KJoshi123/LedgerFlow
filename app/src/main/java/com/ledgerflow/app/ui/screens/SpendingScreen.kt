@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -30,6 +32,7 @@ import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -39,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ledgerflow.app.ai.SmartCategoryResult
 import com.ledgerflow.app.capture.TransactionParser
@@ -61,27 +66,38 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private enum class SortOption(val label: String) {
+    NEWEST("Newest"),
+    OLDEST("Oldest"),
+    HIGHEST("Highest ₹"),
+    LOWEST("Lowest ₹"),
+    NAME("A–Z")
+}
+
 @Composable
 fun SpendingScreen(
     transactions: List<TransactionEntity>,
+    isOnline: Boolean,
     isImporting: Boolean,
     isCategorizing: Boolean,
     lookupResult: SmartCategoryResult?,
     extractUpiId: (TransactionEntity) -> String?,
-    onAddManual: (Double, TransactionType, String, String) -> Unit,
+    onAddManual: (Double, TransactionType, String, String, String) -> Unit,
     onDelete: (TransactionEntity) -> Unit,
     onImportStatement: (Context, Uri) -> Unit,
     onPasteText: (String) -> Unit,
     onSmartCategorizeAll: () -> Unit,
     onLookupMerchantOnline: (TransactionEntity) -> Unit,
     onSetCategoryAndLearn: (TransactionEntity, String) -> Unit,
+    onUpdateComment: (TransactionEntity, String) -> Unit,
     onClearLookup: () -> Unit
 ) {
     val context = LocalContext.current
     val currency = remember { NumberFormat.getCurrencyInstance(Locale("en", "IN")) }
-    val dateFmt = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()) }
+    val fullDateFmt = remember { SimpleDateFormat("dd MMM yyyy • hh:mm a", Locale.getDefault()) }
 
     var filterType by remember { mutableStateOf<TransactionType?>(null) }
+    var sortOption by remember { mutableStateOf(SortOption.NEWEST) }
     var search by remember { mutableStateOf("") }
     var showAddDialog by remember { mutableStateOf(false) }
     var showPasteDialog by remember { mutableStateOf(false) }
@@ -97,9 +113,22 @@ fun SpendingScreen(
 
     val uncategorizedCount = transactions.count { it.category == "Other" || it.category.isBlank() }
 
-    val filtered = transactions.filter { tx ->
-        (filterType == null || tx.type == filterType) &&
-            (search.isBlank() || tx.merchant.contains(search, ignoreCase = true) || tx.category.contains(search, ignoreCase = true))
+    val filtered = remember(transactions, filterType, search, sortOption) {
+        val base = transactions.filter { tx ->
+            (filterType == null || tx.type == filterType) &&
+                (search.isBlank() ||
+                    tx.merchant.contains(search, ignoreCase = true) ||
+                    tx.category.contains(search, ignoreCase = true) ||
+                    tx.comment.contains(search, ignoreCase = true) ||
+                    tx.rawMessage.contains(search, ignoreCase = true))
+        }
+        when (sortOption) {
+            SortOption.NEWEST -> base.sortedByDescending { it.timestamp }
+            SortOption.OLDEST -> base.sortedBy { it.timestamp }
+            SortOption.HIGHEST -> base.sortedByDescending { it.amount }
+            SortOption.LOWEST -> base.sortedBy { it.amount }
+            SortOption.NAME -> base.sortedBy { it.merchant.lowercase(Locale.getDefault()) }
+        }
     }
 
     Scaffold(
@@ -143,7 +172,7 @@ fun SpendingScreen(
                 }
             }
 
-            if (uncategorizedCount > 0) {
+            if (uncategorizedCount > 0 && isOnline) {
                 Spacer(Modifier.height(6.dp))
                 Button(
                     onClick = onSmartCategorizeAll,
@@ -165,18 +194,19 @@ fun SpendingScreen(
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
-                label = { Text("Search merchant or category") },
+                label = { Text("Search merchant, category or comment") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
 
+            // Type filter row
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = filterType == null,
                     onClick = { filterType = null },
-                    label = { Text("All") }
+                    label = { Text("All (${transactions.size})") }
                 )
                 FilterChip(
                     selected = filterType == TransactionType.DEBIT,
@@ -190,16 +220,18 @@ fun SpendingScreen(
                 )
             }
 
-            Spacer(Modifier.height(6.dp))
-
-            if (filtered.isNotEmpty()) {
-                Text(
-                    "Tip: Tap any payment to change its category, search the web for who owns it, and teach LedgerFlow.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(6.dp))
+            // Sort row
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(SortOption.entries) { opt ->
+                    FilterChip(
+                        selected = sortOption == opt,
+                        onClick = { sortOption = opt },
+                        label = { Text("Sort: ${opt.label}") }
+                    )
+                }
             }
+
+            Spacer(Modifier.height(4.dp))
 
             if (filtered.isEmpty()) {
                 Text(
@@ -216,29 +248,84 @@ fun SpendingScreen(
                                 .clickable {
                                     onClearLookup()
                                     selectedTx = tx
-                                }
+                                },
+                            shape = if (isOnline) RoundedCornerShape(14.dp) else RoundedCornerShape(8.dp),
+                            elevation = CardDefaults.cardElevation(defaultElevation = if (isOnline) 2.dp else 0.dp)
                         ) {
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                    .padding(12.dp)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(tx.merchant, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     Text(
-                                        "${tx.category} • ${tx.source.name} • ${dateFmt.format(Date(tx.timestamp))}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (tx.category == "Other") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                                        text = tx.merchant,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = (if (tx.type == TransactionType.DEBIT) "-" else "+") + currency.format(tx.amount),
+                                        color = if (tx.type == TransactionType.DEBIT) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    IconButton(onClick = { onDelete(tx) }) {
+                                        Icon(Icons.Default.Delete, contentDescription = "Delete")
+                                    }
+                                }
+
+                                // Always show full date AND time on a dedicated uncrowded line
+                                Text(
+                                    text = fullDateFmt.format(Date(tx.timestamp)),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+
+                                Spacer(Modifier.height(4.dp))
+
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = if (tx.category == "Other") {
+                                            MaterialTheme.colorScheme.errorContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.secondaryContainer
+                                        }
+                                    ) {
+                                        Text(
+                                            text = tx.category,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                            color = if (tx.category == "Other") {
+                                                MaterialTheme.colorScheme.onErrorContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSecondaryContainer
+                                            }
+                                        )
+                                    }
+                                    Text(
+                                        text = tx.source.name,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                Text(
-                                    text = (if (tx.type == TransactionType.DEBIT) "-" else "+") + currency.format(tx.amount),
-                                    color = if (tx.type == TransactionType.DEBIT) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                IconButton(onClick = { onDelete(tx) }) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Delete")
+
+                                if (tx.comment.isNotBlank()) {
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = "Note: ${tx.comment}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
                                 }
                             }
                         }
@@ -251,8 +338,8 @@ fun SpendingScreen(
     if (showAddDialog) {
         AddTransactionDialog(
             onDismiss = { showAddDialog = false },
-            onSave = { amount, type, merchant, category ->
-                onAddManual(amount, type, merchant, category)
+            onSave = { amount, type, merchant, category, comment ->
+                onAddManual(amount, type, merchant, category, comment)
                 showAddDialog = false
             }
         )
@@ -272,6 +359,7 @@ fun SpendingScreen(
         CategoryLearnDialog(
             tx = tx,
             upiId = extractUpiId(tx),
+            isOnline = isOnline,
             isCategorizing = isCategorizing,
             lookupResult = lookupResult,
             onDismiss = {
@@ -279,6 +367,10 @@ fun SpendingScreen(
                 selectedTx = null
             },
             onLookupOnline = { onLookupMerchantOnline(tx) },
+            onSaveComment = { comment ->
+                onUpdateComment(tx, comment)
+                selectedTx = tx.copy(comment = comment)
+            },
             onPickCategory = { cat ->
                 onSetCategoryAndLearn(tx, cat)
                 onClearLookup()
@@ -293,15 +385,19 @@ fun SpendingScreen(
 private fun CategoryLearnDialog(
     tx: TransactionEntity,
     upiId: String?,
+    isOnline: Boolean,
     isCategorizing: Boolean,
     lookupResult: SmartCategoryResult?,
     onDismiss: () -> Unit,
     onLookupOnline: () -> Unit,
+    onSaveComment: (String) -> Unit,
     onPickCategory: (String) -> Unit
 ) {
+    var commentDraft by remember(tx.id) { mutableStateOf(tx.comment) }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Smart Categorize") },
+        title = { Text("Edit & Smart Categorize") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -319,13 +415,34 @@ private fun CategoryLearnDialog(
                     )
                 }
 
-                Button(
-                    onClick = onLookupOnline,
-                    enabled = !isCategorizing,
+                // Editable payment comment
+                OutlinedTextField(
+                    value = commentDraft,
+                    onValueChange = { commentDraft = it },
+                    label = { Text("Comment / Note") },
+                    placeholder = { Text("e.g. Lunch with team, monthly rent") },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.TravelExplore, contentDescription = null)
-                    Text("  Search Web & AI Who Owns This")
+                )
+                TextButton(onClick = { onSaveComment(commentDraft) }) {
+                    Text("Save Comment")
+                }
+
+                if (isOnline) {
+                    Button(
+                        onClick = onLookupOnline,
+                        enabled = !isCategorizing,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.TravelExplore, contentDescription = null)
+                        Text("  Search Web & AI Who Owns This")
+                    }
+                } else {
+                    Text(
+                        "Offline mode — connect to internet for Web/AI merchant lookup.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
 
                 if (isCategorizing) {
@@ -348,9 +465,8 @@ private fun CategoryLearnDialog(
                     }
                 }
 
-                Spacer(Modifier.height(4.dp))
                 Text(
-                    "Or pick a category (LedgerFlow will remember it for matching past & future payments):",
+                    "Pick a category (remembered for matching past & future payments):",
                     style = MaterialTheme.typography.labelMedium
                 )
                 FlowRow(
@@ -413,11 +529,12 @@ private fun PasteTransactionDialog(
 @Composable
 private fun AddTransactionDialog(
     onDismiss: () -> Unit,
-    onSave: (Double, TransactionType, String, String) -> Unit
+    onSave: (Double, TransactionType, String, String, String) -> Unit
 ) {
     var amountText by remember { mutableStateOf("") }
     var merchant by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("Other") }
+    var comment by remember { mutableStateOf("") }
     var type by remember { mutableStateOf(TransactionType.DEBIT) }
 
     AlertDialog(
@@ -447,7 +564,13 @@ private fun AddTransactionDialog(
                 OutlinedTextField(
                     value = merchant,
                     onValueChange = { merchant = it },
-                    label = { Text("Merchant / Comment / UPI ID") },
+                    label = { Text("Merchant / UPI ID") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = comment,
+                    onValueChange = { comment = it },
+                    label = { Text("Comment / Note (optional)") },
                     singleLine = true
                 )
                 OutlinedTextField(
@@ -462,7 +585,7 @@ private fun AddTransactionDialog(
             TextButton(onClick = {
                 val amount = amountText.toDoubleOrNull()
                 if (amount != null && amount > 0) {
-                    onSave(amount, type, merchant, category)
+                    onSave(amount, type, merchant, category, comment)
                 }
             }) { Text("Save") }
         },

@@ -13,13 +13,18 @@ object StatementParser {
     // "Jan 01, 2027 Paid to Swiggy DEBIT ₹450.00"
     // "Dec 28, 2026 Received from Rahul CREDIT Rs. 1,200"
     private val PHONEPE_LINE_REGEX = Regex(
-        """(?i)(?:\b([A-Za-z]{3}\s+\d{1,2},?\s+\d{4})\b|\b(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})\b)?\s*(.+?)\s+\b(DEBIT|CREDIT|DR|CR)\b\s*(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)"""
+        """(?i)(?:\b([A-Za-z]{3}\s+\d{1,2},?\s+\d{4})\b|\b(\d{1,2}[\s\-][A-Za-z]{3},?[\s\-]\d{2,4})\b|\b(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})\b)?\s*(.+?)\s+\b(DEBIT|CREDIT|DR|CR)\b\s*(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)"""
     )
 
     private val DATE_FORMATS = listOf(
         "MMM dd, yyyy",
         "MMM d, yyyy",
         "MMM dd yyyy",
+        "dd MMM yyyy",
+        "d MMM yyyy",
+        "dd MMM, yyyy",
+        "dd-MMM-yyyy",
+        "dd-MMM-yy",
         "dd-MM-yyyy",
         "dd/MM/yyyy",
         "dd-MM-yy",
@@ -95,10 +100,12 @@ object StatementParser {
 
     private fun parsePhonePeLine(line: String, source: CaptureSource): TransactionEntity? {
         val match = PHONEPE_LINE_REGEX.find(line) ?: return null
-        val dateStr = match.groupValues[1].ifBlank { match.groupValues[2] }
-        val rawDesc = match.groupValues[3].trim()
-        val typeToken = match.groupValues[4].uppercase(Locale.US)
-        val amount = match.groupValues[5].replace(",", "").toDoubleOrNull() ?: return null
+        val dateStr = match.groupValues[1]
+            .ifBlank { match.groupValues[2] }
+            .ifBlank { match.groupValues[3] }
+        val rawDesc = match.groupValues[4].trim()
+        val typeToken = match.groupValues[5].uppercase(Locale.US)
+        val amount = match.groupValues[6].replace(",", "").toDoubleOrNull() ?: return null
         if (amount <= 0.0 || rawDesc.length < 2) return null
 
         val lowerDesc = rawDesc.lowercase(Locale.getDefault())

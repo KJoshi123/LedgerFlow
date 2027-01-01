@@ -81,6 +81,7 @@ private fun LedgerFlowRoot(vm: MainViewModel) {
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route ?: AppTab.Dashboard.route
 
+    val isOnline by vm.isOnline.collectAsState()
     val transactions by vm.transactions.collectAsState()
     val tasks by vm.tasks.collectAsState()
     val learnedRules by vm.learnedRules.collectAsState()
@@ -129,14 +130,28 @@ private fun LedgerFlowRoot(vm: MainViewModel) {
                 DashboardScreen(
                     transactions = transactions,
                     tasks = tasks,
+                    isOnline = isOnline,
                     onToggleTask = vm::toggleTask,
-                    onOpenSpending = { navController.navigate(AppTab.Spending.route) },
-                    onOpenTasks = { navController.navigate(AppTab.Tasks.route) }
+                    onOpenSpending = {
+                        navController.navigate(AppTab.Spending.route) {
+                            popUpTo(AppTab.Dashboard.route) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    onOpenTasks = {
+                        navController.navigate(AppTab.Tasks.route) {
+                            popUpTo(AppTab.Dashboard.route) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
                 )
             }
             composable(AppTab.Spending.route) {
                 SpendingScreen(
                     transactions = transactions,
+                    isOnline = isOnline,
                     isImporting = isImporting,
                     isCategorizing = isCategorizing,
                     lookupResult = lookupResult,
@@ -148,6 +163,7 @@ private fun LedgerFlowRoot(vm: MainViewModel) {
                     onSmartCategorizeAll = vm::smartCategorizeAllUncategorized,
                     onLookupMerchantOnline = vm::lookupMerchantOnline,
                     onSetCategoryAndLearn = { tx, cat -> vm.setTransactionCategoryAndLearn(tx, cat) },
+                    onUpdateComment = vm::updateTransactionComment,
                     onClearLookup = vm::clearLookupResult
                 )
             }

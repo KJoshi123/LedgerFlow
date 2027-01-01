@@ -17,6 +17,7 @@ import com.ledgerflow.app.data.local.entity.TaskPriority
 import com.ledgerflow.app.data.local.entity.TaskRecurrence
 import com.ledgerflow.app.data.local.entity.TransactionEntity
 import com.ledgerflow.app.data.local.entity.TransactionType
+import com.ledgerflow.app.util.NetworkMonitor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -31,6 +32,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val ruleDao = app.database.merchantRuleDao()
     private val categorizer = app.smartCategorizer
     private val aiPrefs = app.aiPrefs
+
+    val isOnline: StateFlow<Boolean> = NetworkMonitor.observeOnline(application)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), NetworkMonitor.isCurrentlyOnline(application))
 
     val transactions: StateFlow<List<TransactionEntity>> = txRepo.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -86,7 +90,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         amount: Double,
         type: TransactionType,
         merchant: String,
-        category: String
+        category: String,
+        comment: String = ""
     ) {
         val now = System.currentTimeMillis()
         val resolvedMerchant = merchant.ifBlank { if (type == TransactionType.DEBIT) "Manual Expense" else "Manual Income" }
@@ -96,6 +101,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             merchant = resolvedMerchant,
             category = category.ifBlank { "Other" },
             source = CaptureSource.MANUAL,
+            comment = comment.trim(),
             timestamp = now,
             dedupKey = TransactionParser.buildDedupKey(amount, type, now) + "_m$now"
         )
@@ -106,6 +112,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } else baseEntity
             txRepo.insertIfNew(finalEntity)
             _statusMessage.value = "Transaction saved (${finalEntity.category})"
+        }
+    }
+
+    fun updateTransactionComment(tx: TransactionEntity, comment: String) {
+        viewModelScope.launch {
+            val cleaned = comment.trim()
+            txRepo.updateCommentById(tx.id, cleaned)
+            _statusMessage.value = if (cleaned.isEmpty()) "Comment cleared" else "Comment saved"
         }
     }
 
